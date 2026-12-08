@@ -70,13 +70,56 @@ export default function AlgotMap({ options }) {
         const canvasRenderer = new Canvas({
             tolerance: 5
         });
-        const map = L.map(mapRef.current, {
-            crs: MinecraftCRS,
-            renderer: canvasRenderer,
-            center: [0, 0],
-            zoom: 7,
-        });
+       
+const BASE = 'https://map.diorite.xyz';
+const DIM = 'overworld';   // your dimension
+const SUFFIX = 'webp';      // check "Get a tile image by hash" for the real suffix
+const BLOCK = 16;          // 16x16 = 256 tiles per request (limit is 4096)
 
+const HashedTiles = L.GridLayer.extend({
+  initialize(opts) {
+    L.GridLayer.prototype.initialize.call(this, opts);
+    this._blocks = new Map(); // "z:bx:by" -> Promise<Map<"x:y", hash>>
+  },
+
+  _block(z, x, y) {
+    const bx = Math.floor(x / BLOCK), by = Math.floor(y / BLOCK);
+    const key = `${z}:${bx}:${by}`;
+    if (!this._blocks.has(key)) {
+      const q = new URLSearchParams({
+        minX: bx * BLOCK, minY: by * BLOCK,
+        maxX: bx * BLOCK + BLOCK - 1, maxY: by * BLOCK + BLOCK - 1,
+        // rev, v: add if you want a pinned/cacheable revision
+      });
+      const p = fetch(`${BASE}/api/dimensions/${DIM}/tiles/${z}/hashes?${q}`)
+        .then(r => { if (!r.ok) throw new Error(r.status); return r.json(); })
+        .then(j => new Map(j.tiles.map(t => [`${t.x}:${t.y}`, t.hash])))
+        .catch(e => { this._blocks.delete(key); throw e; });
+      this._blocks.set(key, p);
+    }
+    return this._blocks.get(key);
+  },
+
+  createTile(coords, done) {
+    const img = document.createElement('img');
+    const { x, y, z } = coords;
+    this._block(z, x, y).then(map => {
+      const hash = map.get(`${x}:${y}`);
+      if (!hash) return done(null, img);          // empty tile
+      img.onload = () => done(null, img);
+      img.onerror = e => done(e, img);
+      img.src = `${BASE}/blobs/${hash}.${SUFFIX}`;
+    }).catch(e => done(e, img));
+    return img;
+  },
+});
+
+const map = L.map('map', {
+  crs: L.CRS.Simple,
+  minZoom: 0, maxZoom: 4,
+});
+new HashedTiles({ tileSize: 1024, noWrap: true, minZoom: 0, maxZoom: 8 }).addTo(map);
+map.setView([0, 0], 0);
 
 
         if (options.input && !options.previous) {
@@ -161,35 +204,9 @@ export default function AlgotMap({ options }) {
 
 
         map.whenReady(async () => {
-            class MinecraftTileLayer extends TileLayer {
-                getTileUrl(coords) {
-                    // Invert zoom since 0 = 1:1, 1 = 2:1 etc
-                    const zoomFolder = this.options.maxNativeZoom - coords.z;
-                    const subdomains = this.options.subdomains;
-                    const index = Math.abs(coords.x + coords.y) % subdomains.length;
-
-                    return Util.template(this._url, {
-                        z: zoomFolder,
-                        x: coords.x * 512 * (2 ** zoomFolder), // since tiles use top left coordinate as name
-                        y: coords.y * 512 * (2 ** zoomFolder),
-                        s: subdomains[index]
-                    });
-                }
-            }
 
 
 
-
-            var tileLayer = new MinecraftTileLayer(`https://{s}.map.diorite.xyz/map/overworld/{z}/{x}_{y}.png?s={s}`, {
-                maxNativeZoom: 9,
-                minNativeZoom: 0,
-                maxZoom: 15,
-                minZoom: 0,
-                tileSize: 512,
-                attribution: '©AOMC Players',
-                subdomains: "abcd"
-            })
-            tileLayer.addTo(map)
 
             if (options.ownGuess) {
                 var latlngs = [
