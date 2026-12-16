@@ -57,7 +57,7 @@ export default function AlgotMap({ options }) {
 
         let cancelled = false;
 
-        const scaleFactor = 1 / Math.pow(2, 9);
+        const scaleFactor = 1 / Math.pow(2, 7);
 
         const MinecraftCRS = Object.create(CRS.Simple);
         Object.assign(MinecraftCRS, {
@@ -116,7 +116,7 @@ const HashedTiles = L.GridLayer.extend({
 });
 
 const map = L.map('map', {
-  crs: L.CRS.Simple,
+  crs: MinecraftCRS,
   minZoom: 0, maxZoom: 16,
 });
 new HashedTiles({
