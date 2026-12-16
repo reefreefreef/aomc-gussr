@@ -83,6 +83,7 @@ const HashedTiles = L.GridLayer.extend({
   },
 
   _block(z, x, y) {
+    z = Math.max(8-z,0)
     const bx = Math.floor(x / BLOCK), by = Math.floor(y / BLOCK);
     const key = `${z}:${bx}:${by}`;
     if (!this._blocks.has(key)) {
@@ -116,9 +117,15 @@ const HashedTiles = L.GridLayer.extend({
 
 const map = L.map('map', {
   crs: L.CRS.Simple,
-  minZoom: 0, maxZoom: 4,
+  minZoom: 0, maxZoom: 16,
 });
-new HashedTiles({ tileSize: 1024, noWrap: true, minZoom: 0, maxZoom: 8 }).addTo(map);
+new HashedTiles({
+  tileSize: 1024,
+  noWrap: true,
+  minZoom: 0,
+  maxZoom: 16,
+  maxNativeZoom: 8,
+}).addTo(map);
 map.setView([0, 0], 0);
 
 
